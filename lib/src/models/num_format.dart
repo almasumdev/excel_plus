@@ -237,10 +237,10 @@ sealed class NumFormat {
     formatCode: "h:mm",
   );
 
-  /// Standard format `21`: 24-hour time with seconds (`h:mm:dd`).
+  /// Standard format `21`: 24-hour time with seconds (`h:mm:ss`).
   static const standard_21 = StandardTimeNumFormat._(
     numFmtId: 21,
-    formatCode: "h:mm:dd",
+    formatCode: "h:mm:ss",
   );
 
   /// Standard format `22`: date and time (`m/d/yy h:mm`).
@@ -271,10 +271,10 @@ sealed class NumFormat {
   );
 
   /// Standard format `40`: two-decimal number with red parenthesized negatives
-  /// (`#,##0.00;[Red](#,#)`).
+  /// (`#,##0.00;[Red](#,##0.00)`).
   static const standard_40 = StandardNumericNumFormat._(
     numFmtId: 40,
-    formatCode: "#,##0.00;[Red](#,#)",
+    formatCode: "#,##0.00;[Red](#,##0.00)",
   );
 
   /// Standard format `41`: accounting, no currency symbol, no decimals.
@@ -319,10 +319,10 @@ sealed class NumFormat {
     formatCode: "mmss.0",
   );
 
-  /// Standard format `48`: number in thousands with one decimal (`##0.0`).
+  /// Standard format `48`: engineering notation with one decimal (`##0.0E+0`).
   static const standard_48 = StandardNumericNumFormat._(
     numFmtId: 48,
-    formatCode: "##0.0",
+    formatCode: "##0.0E+0",
   );
 
   /// Standard format `49`: text (`@`).
@@ -353,7 +353,7 @@ sealed class NumFormat {
   String format(Object? value) {
     if (value == null) return '';
     if (value is String) return _formatTextCode(value, formatCode) ?? value;
-    if (formatCode == 'General') {
+    if (_isGeneralCode(formatCode)) {
       if (value is DateTime) return value.toIso8601String();
       if (value is num) {
         // General shows a whole number without a trailing .0, which is what a
@@ -393,7 +393,7 @@ sealed class NumFormat {
   /// Creates a custom number format from [formatCode], inferring whether it is a
   /// date/time or numeric format from the code.
   static CustomNumFormat custom({required String formatCode}) {
-    if (formatCode == 'General') {
+    if (_isGeneralCode(formatCode)) {
       return CustomNumericNumFormat(formatCode: 'General');
     }
 
@@ -490,6 +490,10 @@ const Map<int, NumFormat> _standardNumFormats = {
   48: NumFormat.standard_48,
   49: NumFormat.standard_49,
 };
+
+/// Whether [code] is the General format. Spreadsheet applications match the
+/// keyword case-insensitively, and LibreOffice writes it as `GENERAL`.
+bool _isGeneralCode(String code) => code.toLowerCase() == 'general';
 
 /// Elapsed-time bracket tokens: `[h]`, `[hh]`, `[mm]`, `[ss]`, ...
 final _elapsedTimeToken = RegExp(r'^(h+|m+|s+)$');

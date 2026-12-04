@@ -270,6 +270,128 @@ void main() {
       );
     });
   });
+
+  group('Built-In Format Codes', () {
+    // Serial for 13:37:42, the value from the report.
+    const afternoon = 0.56784722222222228;
+
+    test('built-in format 21 shows seconds, not the day', () {
+      expect(NumFormat.standard_21.formatCode, 'h:mm:ss');
+      expect(NumFormat.standard_21.format(afternoon), '13:37:42');
+    });
+
+    test('a cell using built-in format 21 reads back with seconds', () {
+      final styles = readPart(
+        buildXlsx(''),
+        'xl/styles.xml',
+      ).replaceFirst('numFmtId="0" fontId="1"', 'numFmtId="21" fontId="1"');
+      final excel = Excel.decodeBytes(
+        buildXlsx(
+          '<row r="1"><c r="A1" s="1"><v>$afternoon</v></c></row>',
+          styles: styles,
+        ),
+      );
+      final cell = excel['Sheet1'].cell(CellIndex.indexByString('A1'));
+      expect(cell.displayText, '13:37:42');
+    });
+
+    test('built-in format 40 keeps both decimals in the negative section', () {
+      expect(NumFormat.standard_40.formatCode, '#,##0.00;[Red](#,##0.00)');
+      expect(NumFormat.standard_40.format(-1234.5), '(1,234.50)');
+    });
+
+    test('built-in format 48 is engineering notation', () {
+      expect(NumFormat.standard_48.formatCode, '##0.0E+0');
+      expect(NumFormat.standard_48.format(123456), '123.5E+3');
+    });
+
+    test('every built-in id matches the code the specification lists', () {
+      const spec = {
+        0: 'General',
+        1: '0',
+        2: '0.00',
+        3: '#,##0',
+        4: '#,##0.00',
+        9: '0%',
+        10: '0.00%',
+        11: '0.00E+00',
+        12: '# ?/?',
+        13: '# ??/??',
+        14: 'mm-dd-yy',
+        15: 'd-mmm-yy',
+        16: 'd-mmm',
+        17: 'mmm-yy',
+        18: 'h:mm AM/PM',
+        19: 'h:mm:ss AM/PM',
+        20: 'h:mm',
+        21: 'h:mm:ss',
+        22: 'm/d/yy h:mm',
+        37: '#,##0 ;(#,##0)',
+        38: '#,##0 ;[Red](#,##0)',
+        39: '#,##0.00;(#,##0.00)',
+        40: '#,##0.00;[Red](#,##0.00)',
+        45: 'mm:ss',
+        46: '[h]:mm:ss',
+        47: 'mmss.0',
+        48: '##0.0E+0',
+        49: '@',
+      };
+      spec.forEach((id, code) {
+        expect(
+          NumFormatMaintainer().getByNumFmtId(id)!.formatCode,
+          code,
+          reason: 'numFmtId $id',
+        );
+      });
+    });
+  });
+
+  group('General Format Keyword', () {
+    test('a custom GENERAL code formats like General', () {
+      final format = NumFormat.custom(formatCode: 'GENERAL');
+      expect(format.format(33), '33');
+      expect(format.format(33.0), '33');
+      expect(format.format(1234.5), '1234.5');
+      expect(format.format(0.25), '0.25');
+    });
+
+    test('a lowercase general code formats like General', () {
+      final format = NumFormat.custom(formatCode: 'general');
+      expect(format.format(33), '33');
+      expect(format.format(33.75), '33.75');
+    });
+
+    test('a custom GENERAL code is classified as numeric, not a date', () {
+      expect(
+        NumFormat.custom(formatCode: 'GENERAL'),
+        isA<CustomNumericNumFormat>(),
+      );
+      expect(
+        NumFormat.custom(formatCode: 'general'),
+        NumFormat.custom(formatCode: 'General'),
+      );
+    });
+
+    test('a GENERAL format built directly still renders as General', () {
+      const format = CustomNumericNumFormat(formatCode: 'GENERAL');
+      expect(format.format(33), '33');
+    });
+
+    test('a numFmt declared as GENERAL reads back as the plain number', () {
+      final excel = Excel.decodeBytes(
+        buildXlsx(
+          '<row r="1"><c r="A1" s="1"><v>33</v></c>'
+          '<c r="A2" s="1"><v>2.5</v></c></row>',
+          styles: _stylesWithNumFmt(164, 'GENERAL'),
+        ),
+      );
+      final sheet = excel['Sheet1'];
+      final a1 = sheet.cell(CellIndex.indexByString('A1'));
+      expect(a1.displayText, '33');
+      expect(a1.value, isA<IntCellValue>());
+      expect(sheet.cell(CellIndex.indexByString('A2')).displayText, '2.5');
+    });
+  });
 }
 
 /// A minimal styles.xml whose cellXfs index 1 references [numFmtId], declared

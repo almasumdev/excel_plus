@@ -1,3 +1,21 @@
+## 2.29.4
+
+Number format codes.
+
+### Fixed
+
+- **Built-in format 21 showed the day where the seconds belong.** Its code was
+  `h:mm:dd`, so `NumFormat.standard_21.format(0.56784722222222228)` gave
+  `13:37:30` instead of `13:37:42`. It is `h:mm:ss`, as the specification lists.
+- **A `GENERAL` number format rendered as garbage.** LibreOffice writes General
+  as a custom `<numFmt formatCode="GENERAL"/>`, and only the exact spelling
+  `General` was recognised, so a cell holding 33 displayed `M33N33RAL`. The
+  keyword now matches in any case, in `NumFormat.format`, in `NumFormat.custom`
+  and when a file is read, and it is never treated as a date format.
+- **Two more built-in formats differed from the specification.** Id 40 is
+  `#,##0.00;[Red](#,##0.00)` (the negative section had `(#,#)`), and id 48 is
+  engineering notation `##0.0E+0` (it was `##0.0`).
+
 ## 2.29.3
 
 Sheets that use the very last row or column.
