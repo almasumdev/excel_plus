@@ -144,6 +144,14 @@ extension SheetStream on Excel {
   ///
   /// Throws [ArgumentError] when [sheetName] is not in the workbook.
   Iterable<List<CellValue?>> streamRows(String sheetName) sync* {
+    for (final (_, row) in _numberedRows(sheetName)) {
+      yield row;
+    }
+  }
+
+  /// [streamRows] with each row's zero-based index in the sheet, which the
+  /// position in the stream does not give once the file leaves blank rows out.
+  Iterable<(int, List<CellValue?>)> _numberedRows(String sheetName) sync* {
     if (!_sheetMap.containsKey(sheetName) &&
         !_pendingSheetNodes.containsKey(sheetName)) {
       throw ArgumentError.value(sheetName, 'sheetName', 'no such sheet');
@@ -159,8 +167,9 @@ extension SheetStream on Excel {
 
   /// Lazily walks XML events inside `sheetData`, without building a tree or
   /// matching tag-like text in comments. Stops at the end of the cell data.
-  Iterable<List<CellValue?>> _streamWorksheet(String xml) sync* {
+  Iterable<(int, List<CellValue?>)> _streamWorksheet(String xml) sync* {
     var row = <CellValue?>[];
+    var rowIndex = -1;
     var col = -1;
     String? cellRef;
     String? cellType;
@@ -190,7 +199,13 @@ extension SheetStream on Excel {
             row = <CellValue?>[];
             col = -1;
             inRow = !event.isSelfClosing;
-            if (event.isSelfClosing) yield const <CellValue?>[];
+            // `r` is optional: a row without it follows the previous one.
+            String? rowRef;
+            for (final attr in event.attributes) {
+              if (attr.localName == 'r') rowRef = attr.value;
+            }
+            rowIndex = (int.tryParse(rowRef ?? '') ?? rowIndex + 2) - 1;
+            if (event.isSelfClosing) yield (rowIndex, const <CellValue?>[]);
           case 'c':
             cellRef = null;
             cellType = null;
@@ -244,7 +259,7 @@ extension SheetStream on Excel {
               while (row.isNotEmpty && row.last == null) {
                 row.removeLast();
               }
-              yield row;
+              yield (rowIndex, row);
               inRow = false;
             }
         }

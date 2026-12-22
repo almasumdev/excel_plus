@@ -42,7 +42,13 @@ extension SheetTableRows on Sheet {
     final keys = _tableColumnKeys(t);
     final firstRow = t.from.rowIndex + (t.headerRow ? 1 : 0);
     final out = <Map<String, dynamic>>[];
-    for (var r = firstRow; r <= t.to.rowIndex; r++) {
+    // Rows left unread by `maxRows` are not data, and reading them here would
+    // create a blank cell for every one.
+    final unread = _truncatedAt;
+    final lastRow = unread == null
+        ? t.to.rowIndex
+        : min(t.to.rowIndex, unread - 1);
+    for (var r = firstRow; r <= lastRow; r++) {
       final map = <String, dynamic>{};
       for (var c = 0; c < keys.length; c++) {
         final value = cell(

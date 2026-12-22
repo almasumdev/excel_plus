@@ -22,7 +22,11 @@ class _XlsParser {
   final Map<(int, int), (Uint8List, Uint8List)> _arrayFormulas = {};
   bool _date1904 = false;
 
-  _XlsParser._(this._stream, this._excel) : _styles = _XlsStyles(_excel);
+  /// How many rows of each sheet to import, or null for all of them.
+  final int? _rowLimit;
+
+  _XlsParser._(this._stream, this._excel, this._rowLimit)
+    : _styles = _XlsStyles(_excel);
 
   /// Whether [data] starts with the OLE2 compound-file magic that all binary
   /// `.xls` files (and no zip-based `.xlsx` file) begin with.
@@ -35,7 +39,7 @@ class _XlsParser {
     return true;
   }
 
-  static Excel decode(List<int> data) {
+  static Excel decode(List<int> data, [int? maxRows]) {
     final bytes = data is Uint8List ? data : Uint8List.fromList(data);
     final container = _CompoundFile(bytes);
     final stream =
@@ -46,7 +50,7 @@ class _XlsParser {
       );
     }
     final excel = Excel.createExcel();
-    final parser = _XlsParser._(stream, excel);
+    final parser = _XlsParser._(stream, excel, maxRows);
     parser._parse();
     return excel;
   }
@@ -293,6 +297,7 @@ class _XlsParser {
           }
         case 0x208: // ROW
           final row = record.u16(0);
+          if (_skipsRow(sheet, row)) break;
           final flags = record.u16(12);
           if ((flags & 0x20) != 0) sheet.setRowHidden(row, true);
           final height = record.u16(6);
@@ -318,11 +323,20 @@ class _XlsParser {
     if (row > 65535 || col > 255) return;
     final style = _styles.styleFor(ixfe);
     if (value == null && style == null) return;
+    if (_skipsRow(sheet, row)) return;
     sheet.updateCell(
       CellIndex.indexByColumnRow(columnIndex: col, rowIndex: row),
       value,
       cellStyle: style,
     );
+  }
+
+  /// Whether [row] lies past the row limit, marking [sheet] truncated if so.
+  bool _skipsRow(Sheet sheet, int row) {
+    final limit = _rowLimit;
+    if (limit == null || row < limit) return false;
+    sheet._truncatedAt = limit;
+    return true;
   }
 
   void _putNumber(Sheet sheet, int row, int col, int ixfe, double number) {

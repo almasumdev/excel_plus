@@ -69,6 +69,20 @@ void main() {
       expect(bad.displayRow, 3);
     });
 
+    test('the reported row number counts blank rows the file leaves out', () {
+      // Sheet rows 2 to 4 are never stored, so the bad row is the second one
+      // read while being row 5 in the sheet.
+      final excel = _sheetWith([
+        [],
+        [],
+        [],
+        [TextCellValue('c@d.com'), TextCellValue('oops')],
+      ]);
+      final bad = excel.validateRows('Sheet1', _schema).single;
+      expect(bad.rowIndex, 4);
+      expect(bad.displayRow, 5);
+    });
+
     test('errors name the column and carry the offending value', () {
       final excel = _sheetWith([
         [TextCellValue('c@d.com'), TextCellValue('oops')],

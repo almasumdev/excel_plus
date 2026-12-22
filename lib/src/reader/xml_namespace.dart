@@ -36,18 +36,25 @@ XmlDocument _parseXmlPart(String xml) =>
 /// SAX-parsed while the rest stays a small DOM. That split has to see the
 /// normalised text, or a prefixed file reads as having no cells at all.
 String _normalizeXmlPartText(String xml) {
-  // An unprefixed part has no `<name:` anywhere, which is nearly every file,
-  // and this keeps the common path to one parse. A false positive here costs
-  // a parse and nothing else.
-  if (!_prefixedElement.hasMatch(xml)) return xml;
+  // The prefix to strip is the one on the root element, so an unprefixed root,
+  // which is nearly every file, leaves nothing to do. Asking only about the
+  // root keeps a prefixed tag further down, such as an `x14:` extension, from
+  // costing a second parse of the whole part.
+  if (!_rootIsPrefixed(xml)) return xml;
   final document = XmlDocument.parse(xml);
   final prefix = _spreadsheetMlPrefix(document);
   if (prefix == null) return xml;
   return _stripElementPrefix(document, prefix);
 }
 
-/// Matches an element written with a namespace prefix, such as `<x:sheet`.
-final _prefixedElement = RegExp(r'<[A-Za-z_][\w.-]*:[A-Za-z_]');
+/// Whether the root element of [xml] is written with a namespace prefix, as in
+/// `<x:worksheet`. Reads no further than that element.
+bool _rootIsPrefixed(String xml) {
+  for (final event in parseEvents(xml)) {
+    if (event is XmlStartElementEvent) return event.name.contains(':');
+  }
+  return false;
+}
 
 /// The prefix a part binds the SpreadsheetML namespace to, or null when it
 /// declares that namespace as the default (the usual case) or not at all.

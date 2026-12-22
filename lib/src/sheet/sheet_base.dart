@@ -19,6 +19,10 @@ class _SheetBase {
   Map<int, Map<int, Data>> _sheetData = {};
   HeaderFooter? _headerFooter;
 
+  /// The first row left unread because of `maxRows`, or null when the whole
+  /// sheet was read. It moves with rows inserted or removed above it.
+  int? _truncatedAt;
+
   /// Hyperlinks keyed by their cell/range reference (e.g. `"A1"`).
   final Map<String, Hyperlink> _hyperlinks = {};
 
@@ -474,6 +478,14 @@ class _SheetBase {
 
     return _spannedItems.keys;
   }
+
+  /// Whether rows were left unread because the workbook was opened with
+  /// `maxRows`. Unread cells look empty, and [rows], exports and find and
+  /// replace cover only the rows that were read.
+  ///
+  /// A workbook holding such a sheet cannot be saved, since the unread rows
+  /// would be lost.
+  bool get isTruncated => _truncatedAt != null;
 
   /// return `SheetName`
   String get sheetName {

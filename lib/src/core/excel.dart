@@ -1,11 +1,18 @@
 part of '../../excel_plus.dart';
 
-Excel _newExcel(Archive archive) {
+/// Rejects a row limit that would read nothing.
+void _checkRowLimit(int? maxRows) {
+  if (maxRows != null && maxRows < 1) {
+    throw ArgumentError.value(maxRows, 'maxRows', 'must be at least 1');
+  }
+}
+
+Excel _newExcel(Archive archive, [int? maxRows]) {
   // A valid `.xlsx` is a ZIP with no OpenDocument `mimetype` part and a
   // `xl/workbook.xml`. Anything else is an unreadable container.
   final mimetype = archive.findFile('mimetype');
   if (mimetype == null && archive.findFile('xl/workbook.xml') != null) {
-    return Excel._(archive);
+    return Excel._(archive, maxRows);
   }
   throw ExcelArchiveException(
     'Not a valid .xlsx file: no readable workbook (xl/workbook.xml) was found. '
@@ -89,6 +96,10 @@ class Excel {
 
   Archive _archive;
 
+  /// The `maxRows` this workbook was opened with: how many rows of each sheet
+  /// to read, or null to read them all.
+  final int? _rowLimit;
+
   final Map<String, XmlNode> _sheets = {};
   final Map<String, XmlDocument> _xmlFiles = {};
   final Map<String, String> _xmlSheetId = {};
@@ -159,7 +170,7 @@ class Excel {
   /// not part of the supported public surface and may change between releases.
   late Parser parser;
 
-  Excel._(this._archive) {
+  Excel._(this._archive, [this._rowLimit]) {
     parser = Parser._(this);
     parser._startParsing();
   }
@@ -197,9 +208,21 @@ class Excel {
   /// final excel = Excel.decodeBytes(File('legacy.xls').readAsBytesSync());
   /// File('modern.xlsx').writeAsBytesSync(excel.save()!);
   /// ```
-  factory Excel.decodeBytes(List<int> data) {
+  ///
+  /// Pass [maxRows] to read only the first [maxRows] rows of each sheet,
+  /// counted by sheet row number, so blank rows count. [Sheet.isTruncated]
+  /// tells you whether a sheet had more. A workbook holding a truncated sheet
+  /// cannot be saved: [save] and [encode] throw [ExcelEncodeException].
+  /// [streamRows] and [validateRows] read the file directly and ignore the
+  /// limit. Throws [ArgumentError] when [maxRows] is less than 1.
+  ///
+  /// ```dart
+  /// final preview = Excel.decodeBytes(bytes, maxRows: 100);
+  /// ```
+  factory Excel.decodeBytes(List<int> data, {int? maxRows}) {
+    _checkRowLimit(maxRows);
     if (_XlsParser.isCompoundFile(data)) {
-      return _XlsParser.decode(data);
+      return _XlsParser.decode(data, maxRows);
     }
     final Archive archive;
     try {
@@ -210,14 +233,18 @@ class Excel {
         cause: e,
       );
     }
-    return _newExcel(archive);
+    return _newExcel(archive, maxRows);
   }
 
   /// Decodes an `.xlsx` file from an [InputStream].
   ///
   /// Streams the zip container, so it only accepts `.xlsx`; open a legacy
   /// binary `.xls` file with [Excel.decodeBytes], which detects the format.
-  factory Excel.decodeBuffer(InputStream input) {
+  ///
+  /// [maxRows] reads only the first rows of each sheet, as on
+  /// [Excel.decodeBytes].
+  factory Excel.decodeBuffer(InputStream input, {int? maxRows}) {
+    _checkRowLimit(maxRows);
     final Archive archive;
     try {
       archive = ZipDecoder().decodeStream(input);
@@ -227,7 +254,7 @@ class Excel {
         cause: e,
       );
     }
-    return _newExcel(archive);
+    return _newExcel(archive, maxRows);
   }
 
   /// Decodes an `.xlsx` file from a byte list on a **background isolate**, so
@@ -242,8 +269,8 @@ class Excel {
   /// ```dart
   /// final excel = await Excel.decodeBytesAsync(bytes); // no UI jank
   /// ```
-  static Future<Excel> decodeBytesAsync(List<int> data) =>
-      iso.runIsolated(() => Excel.decodeBytes(data));
+  static Future<Excel> decodeBytesAsync(List<int> data, {int? maxRows}) =>
+      iso.runIsolated(() => Excel.decodeBytes(data, maxRows: maxRows));
 
   /// Creates a new workbook from CSV [csv], with the data in a single sheet.
   ///
@@ -577,6 +604,13 @@ class Excel {
     /// If it is not the last sheet then `delete` otherwise `return`;
     if (_sheetMap.length <= 1) {
       return;
+    }
+
+    // A sheet still waiting to be parsed has to be read first. The removal
+    // below works on what parsing registers, so without it the sheet came
+    // back on the next save.
+    if (_pendingSheetNodes.containsKey(sheet)) {
+      parser._ensureSheetParsed(sheet);
     }
 
     ///

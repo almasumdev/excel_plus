@@ -14,6 +14,7 @@ const _calcError = CellErrorValue('#CALC!');
   if (node is _RangeNode) {
     final s = node.start.sheet ?? a.sheet;
     final sheetObj = a.ctx._sheetOrNull(s);
+    a.ctx._requireRange(sheetObj, node);
     final maxR = sheetObj?.maxRows ?? 0;
     final maxC = sheetObj?.maxColumns ?? 0;
     final sc = node.start.col ?? 0;

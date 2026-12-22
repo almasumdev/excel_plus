@@ -4,6 +4,8 @@ import 'package:archive/archive.dart';
 import 'package:excel_plus/excel_plus.dart';
 import 'package:test/test.dart';
 
+import 'test_helper.dart';
+
 /// The SpreadsheetML namespace every workbook part lives in.
 const _ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 
@@ -162,6 +164,27 @@ void main() {
       final reread = Excel.decodeBytes(excel.encode()!);
       expect(reread['Sheet1'].charts, hasLength(1));
       expect(reread['Sheet1'].charts.single.type, ChartType.column);
+    });
+  });
+
+  group('Prefixed Extensions', () {
+    test('reads an unprefixed sheet that carries a prefixed extension', () {
+      // Only the root element says whether a part needs its prefix removed,
+      // so the `x14:` elements must be left exactly where they are.
+      final bytes = buildXlsx(
+        '<row r="1"><c r="A1"><v>5</v></c></row>',
+        afterSheetData:
+            '<extLst><ext uri="{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}" '
+            'xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">'
+            '<x14:dataValidations count="0"/></ext></extLst>',
+      );
+
+      final excel = Excel.decodeBytes(bytes);
+      expect(_valueAt(excel['Sheet1'], 'A1'), IntCellValue(5));
+      expect(
+        readPart(excel.encode()!, 'xl/worksheets/sheet1.xml'),
+        contains('<x14:dataValidations count="0"/>'),
+      );
     });
   });
 

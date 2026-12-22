@@ -50,8 +50,9 @@ extension SheetValidation on Excel {
   /// stops the parse there.
   ///
   /// Rows are keyed by [headerRow] (row 0 by default) exactly as
-  /// [streamRowsAsMaps] keys them, and validated with the same [CsvSchema]
-  /// vocabulary the CSV import uses, so the two stories cannot drift.
+  /// [streamRowsAsMaps] keys them, counting the rows the file stores, and
+  /// validated with the same [CsvSchema] vocabulary the CSV import uses, so the
+  /// two stories cannot drift.
   ///
   /// ```dart
   /// const schema = CsvSchema(columns: [
@@ -83,15 +84,14 @@ extension SheetValidation on Excel {
     }
 
     List<String>? headers;
-    var index = 0;
-    for (final row in streamRows(sheetName)) {
-      if (index < headerRow) {
-        index++;
+    var skipped = 0;
+    for (final (rowIndex, row) in _numberedRows(sheetName)) {
+      if (skipped < headerRow) {
+        skipped++;
         continue;
       }
       if (headers == null) {
         headers = _jsonHeaderKeys(row);
-        index++;
         continue;
       }
 
@@ -109,11 +109,10 @@ extension SheetValidation on Excel {
       // One row at a time through the same schema the CSV path uses, so the
       // messages a user sees are identical whichever format they uploaded.
       yield SheetRowValidation(
-        rowIndex: index,
+        rowIndex: rowIndex,
         values: values,
         errors: schema.validate(headers, [scalars]),
       );
-      index++;
     }
   }
 }

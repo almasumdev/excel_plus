@@ -21,6 +21,7 @@ class Sheet extends _SheetBase with _SheetRowColumnMixin, _SheetMergeMixin {
         columnAutoFitVal: oldSheetObject._columnAutoFit,
         isRTLVal: oldSheetObject._isRTL,
         headerFooter: oldSheetObject._headerFooter,
+        truncatedAtVal: oldSheetObject._truncatedAt,
       );
 
   Sheet._(
@@ -36,8 +37,10 @@ class Sheet extends _SheetBase with _SheetRowColumnMixin, _SheetMergeMixin {
     Map<int, double>? rowHeightsVal,
     Map<int, bool>? columnAutoFitVal,
     HeaderFooter? headerFooter,
+    int? truncatedAtVal,
   }) {
     _headerFooter = headerFooter;
+    _truncatedAt = truncatedAtVal;
 
     if (spanL_ != null) {
       _spanList = List<_Span?>.from(spanL_);

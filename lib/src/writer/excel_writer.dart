@@ -19,6 +19,7 @@ class ExcelWriter extends _WriterBase
   /// [_saveToStream].
   Archive _buildArchive() {
     parser._ensureAllSheetsParsed();
+    _refuseTruncatedSheets();
     _restorePristineParts();
     if (_excel._styleChanges) {
       _processStylesFile();
@@ -48,6 +49,21 @@ class ExcelWriter extends _WriterBase
       _archiveFiles,
       excludedFiles: _removedParts,
     );
+  }
+
+  /// Stops a save that would lose rows. Each worksheet is rebuilt from the
+  /// cells in memory, so rows left unread because of `maxRows` would be
+  /// missing from the file. Runs before anything is changed or written.
+  void _refuseTruncatedSheets() {
+    for (final entry in _excel._sheetMap.entries) {
+      if (!entry.value.isTruncated) continue;
+      throw ExcelEncodeException(
+        'Sheet "${entry.key}" was only partly read because the workbook was '
+        'opened with maxRows, so saving would lose the unread rows. Open the '
+        'workbook without maxRows to save it, or delete that sheet first.',
+        part: entry.key,
+      );
+    }
   }
 
   /// Makes sure the styles part is declared in the package, both by a workbook

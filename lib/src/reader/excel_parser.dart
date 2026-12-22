@@ -326,6 +326,7 @@ class Parser extends _ParserBase
     String? formulaRef; // `<f t="array" ref="...">`: the spill range
     // Shared-formula masters by `si`: (anchorRow, anchorCol, formula).
     final sharedFormulas = <String, (int, int, String)>{};
+    final rowLimit = _excel._rowLimit;
 
     for (final event in parseEvents(wrappedXml)) {
       if (event is XmlStartElementEvent) {
@@ -344,6 +345,12 @@ class Parser extends _ParserBase
                 ? currentRow + 1
                 : (int.tryParse(rowRef) ?? 0) - 1;
             if (currentRow < 0) break;
+            // Rows are stored in ascending order, so nothing after this one
+            // is wanted either.
+            if (rowLimit != null && currentRow >= rowLimit) {
+              sheetObject._truncatedAt = rowLimit;
+              return;
+            }
             for (final attr in event.attributes) {
               switch (attr.localName) {
                 case 'ht':
@@ -505,6 +512,15 @@ class Parser extends _ParserBase
                 columnIndex - master.$2,
               );
       }
+    }
+
+    // A cell is placed by its own reference, which may point past the limit
+    // whatever its row element says. A shared-formula master is registered
+    // above, so dependents inside the limit still expand.
+    final rowLimit = _excel._rowLimit;
+    if (rowLimit != null && rowIndex >= rowLimit) {
+      sheetObject._truncatedAt = rowLimit;
+      return;
     }
 
     // Style reference tracking

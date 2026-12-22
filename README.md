@@ -240,6 +240,7 @@ Flutter platform. Expand a group for details:
 
 - Typed exceptions: `ExcelException` + subtypes
 - Lazy per-sheet parsing & SAX streaming for large files
+- Row limit on open: `decodeBytes(bytes, maxRows: 100)` for quick previews
 - Streaming save: `encodeToStream` writes to a sink without buffering the file
 - Async decode & encode: `decodeBytesAsync` / `encodeAsync` run on a
   background isolate (no UI jank on big files)
@@ -461,6 +462,23 @@ array formulas included), keeping the last-calculated result as the cached value
 ```dart
 File('modern.xlsx').writeAsBytesSync(excel.save()!);
 ```
+
+### Preview the first rows of a large file
+
+Pass `maxRows` when you only need the top of each sheet. The result is an
+ordinary `Sheet`, with its cells, styles and merges:
+
+```dart
+final excel = Excel.decodeBytes(bytes, maxRows: 100);
+final sheet = excel['Sheet1'];
+
+print(sheet.rows.length);
+print(sheet.isTruncated); // true when the sheet had more rows
+```
+
+Rows are counted by sheet row number, so blank rows count. A workbook with a
+truncated sheet is for reading: saving it throws `ExcelEncodeException`, because
+the unread rows would be lost. Open it without `maxRows` to edit and save.
 
 ### Stream a large file row by row
 

@@ -310,6 +310,9 @@ mixin _SheetRowColumnMixin on _SheetBase {
     // was, not only when it was the last.
     if (_maxRows > 0) _maxRows -= 1;
 
+    final unread = _truncatedAt;
+    if (unread != null && rowIndex < unread) _truncatedAt = unread - 1;
+
     _applyShift(_Shift(_ShiftAxis.row, rowIndex, -1));
   }
 
@@ -397,6 +400,10 @@ mixin _SheetRowColumnMixin on _SheetBase {
     // Inside the sheet it grows by one, the last row included, whose contents
     // move down; past the end it reaches the new row.
     _maxRows = rowIndex < _maxRows ? _maxRows + 1 : rowIndex + 1;
+
+    // A row inserted right at the boundary also pushes the unread rows down.
+    final unread = _truncatedAt;
+    if (unread != null && rowIndex <= unread) _truncatedAt = unread + 1;
 
     _applyShift(_Shift(_ShiftAxis.row, rowIndex, 1));
   }

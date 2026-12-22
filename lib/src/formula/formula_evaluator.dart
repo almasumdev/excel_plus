@@ -17,6 +17,31 @@ class _FormulaContext {
 
   _FormulaContext(this._excel);
 
+  /// Set when the formula being evaluated reaches a row that `maxRows` left
+  /// unread. Its result is then `#N/A` even where `IFERROR` or `ISERROR` would
+  /// absorb the error, so missing data never turns into a plausible answer.
+  bool _reachedUnread = false;
+
+  /// The memoized formula cells that reached an unread row, so a formula
+  /// reading one of them is marked too.
+  final Set<String> _unreadKeys = {};
+
+  /// Stops a read of [row] on [sheet] when that row was left unread. A null
+  /// [row] stands for an open end, as in `A:A`, which runs past any limit.
+  void _requireRead(Sheet? sheet, int? row) {
+    final limit = sheet?._truncatedAt;
+    if (limit == null || (row != null && row < limit)) return;
+    _reachedUnread = true;
+    throw const _EvalException(CellErrorValue.notAvailable);
+  }
+
+  /// [_requireRead] for the far row of [range].
+  void _requireRange(Sheet? sheet, _RangeNode range) {
+    final a = range.start.row;
+    final b = range.end.row;
+    _requireRead(sheet, a == null || b == null ? null : max(a, b));
+  }
+
   /// The epoch the workbook's serials count from. Every date the engine reads
   /// from a cell, builds (DATE, TODAY) or takes apart (YEAR, TEXT) uses it,
   /// so a `date1904` workbook's formulas agree with the cells around them.
@@ -48,7 +73,10 @@ class _FormulaContext {
     if (col < 0 || row < 0) return const _ErrVal(CellErrorValue.reference);
     final key = '$sheet\u0000$col\u0000$row';
     final memoed = _memo[key];
-    if (memoed != null) return memoed;
+    if (memoed != null) {
+      if (_unreadKeys.contains(key)) _reachedUnread = true;
+      return memoed;
+    }
     if (_active.contains(key)) return const _ErrVal(_circularError);
 
     final sheetObj = _sheetOrNull(sheet);
@@ -62,6 +90,8 @@ class _FormulaContext {
       final prevRow = _curRow;
       _curCol = col;
       _curRow = row;
+      final callerReachedUnread = _reachedUnread;
+      _reachedUnread = false;
       try {
         result = _evalNode(_parseFormula(cv.formula), this, sheet);
       } on _EvalException catch (e) {
@@ -73,7 +103,13 @@ class _FormulaContext {
         _curCol = prevCol;
         _curRow = prevRow;
       }
+      if (_reachedUnread) {
+        result = const _ErrVal(CellErrorValue.notAvailable);
+        _unreadKeys.add(key);
+      }
+      _reachedUnread = _reachedUnread || callerReachedUnread;
     } else {
+      if (cv == null) _requireRead(sheetObj, row);
       result = _cellToEval(cv, _epoch);
     }
     _memo[key] = result;
@@ -182,6 +218,7 @@ _EvalValue _resolveRange(_RangeNode n, _FormulaContext ctx, String sheet) {
   final sName = n.start.sheet ?? sheet;
   final sheetObj = ctx._sheetOrNull(sName);
   if (sheetObj == null) return const _ErrVal(CellErrorValue.reference);
+  ctx._requireRange(sheetObj, n);
   final maxR = sheetObj.maxRows;
   final maxC = sheetObj.maxColumns;
   final c1 = n.start.col ?? 0;

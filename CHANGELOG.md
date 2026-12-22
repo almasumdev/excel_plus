@@ -1,3 +1,30 @@
+## 2.30.0
+
+Opening only the first rows of a sheet.
+
+### Added
+
+- **`maxRows` on decode.** `Excel.decodeBytes`, `decodeBuffer` and
+  `decodeBytesAsync` take `maxRows`, which reads only the first rows of each
+  sheet, counted by sheet row number. `Sheet.isTruncated` tells you when a sheet
+  had more. A workbook with a truncated sheet refuses to save with an
+  `ExcelEncodeException`, so unread rows are never lost, and a formula that
+  reads past the limit gives `#N/A`. `streamRows` and `validateRows` still read
+  every row.
+
+### Faster
+
+- **Large sheets that carry newer Excel extensions**, such as a dropdown
+  pointing at another sheet, no longer have their XML parsed twice. A 146 MB
+  sheet opened in 9.5 seconds instead of 19.6.
+
+### Fixed
+
+- **`validateRows` reported the wrong row number after blank rows.** It counted
+  the rows it had read, so an error in sheet row 5 was reported as row 2 when
+  rows 2 to 4 were blank. `rowIndex` and `displayRow` are now the sheet's own.
+- **A sheet deleted before it was ever read came back on save.**
+
 ## 2.29.4
 
 Number format codes.
